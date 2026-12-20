@@ -61,6 +61,9 @@ pageStart('カート');
 <section class="summary">
     <p>商品合計 <b><?= yen($subtotal) ?></b></p>
     <p>送料 <b><?= yen($shipping) ?></b></p>
+    <?php if ($shipping > 0): /* 5000 は src/pricing.php の shippingFee() の無料ラインと揃えること */ ?>
+    <p>あと<?= number_format(5000 - $subtotal) ?>円で送料無料</p>
+    <?php endif; ?>
     <p>お支払い合計 <strong><?= yen($subtotal + $shipping) ?></strong></p>
     <a class="button" href="/checkout.php">注文手続きへ</a>
 </section>
