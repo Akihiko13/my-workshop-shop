@@ -2,6 +2,9 @@
 declare(strict_types=1);
 require_once __DIR__ . '/payment.php';
 
+// 1注文につき同じ商品は10個まで。別の商品にはそれぞれこの上限を適用する。
+const MAX_QUANTITY_PER_PRODUCT = 10;
+
 function cartRows(array $cart, bool $lock = false): array
 {
     if (!$cart) {
@@ -48,6 +51,11 @@ function createOrder(
         }
         $subtotal = 0;
         foreach ($rows as $row) {
+            if ($row['quantity'] > MAX_QUANTITY_PER_PRODUCT) {
+                throw new DomainException(
+                    $row['name'] . 'は1回のご注文につき' . MAX_QUANTITY_PER_PRODUCT . '個までです。カートで数量を変更してください。',
+                );
+            }
             if ($row['stock'] < $row['quantity']) {
                 throw new DomainException(
                     $row['name'] . 'の在庫が足りません。カートで数量を変更してください。',
