@@ -67,6 +67,7 @@ pageStart('カート');
     <p>あと<?= number_format(5000 - $subtotal) ?>円で送料無料</p>
     <?php endif; ?>
     <p>お支払い合計 <strong><?= yen($subtotal + $shipping) ?></strong></p>
+    <p>クーポンは注文手続きで入力できます。値引き後の金額によっては送料が変わります。</p>
     <a class="button" href="/checkout.php">注文手続きへ</a>
 </section>
 <?php endif; pageEnd(); ?>
