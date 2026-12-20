@@ -40,6 +40,7 @@ function createOrder(
     string $date,
     string $note,
     bool $giftWrap = false,
+    string $coupon = '',
 ): int {
     $pdo = db();
     $pdo->beginTransaction();
@@ -49,7 +50,6 @@ function createOrder(
         if (!$rows || count($rows) !== count($cart) || !hash_equals($quote, cartSignature($rows))) {
             throw new DomainException('カートの内容または価格が変わりました。金額を確認してください。');
         }
-        $subtotal = 0;
         foreach ($rows as $row) {
             if ($row['quantity'] > MAX_QUANTITY_PER_PRODUCT) {
                 throw new DomainException(
@@ -61,15 +61,13 @@ function createOrder(
                     $row['name'] . 'の在庫が足りません。カートで数量を変更してください。',
                 );
             }
-            $subtotal += $row['unit'] * $row['quantity'];
         }
-        $shipping = shippingFee($subtotal);
-        $giftFee = giftWrapFee($giftWrap);
-        $total = $subtotal + $shipping + $giftFee;
+        $totals = orderTotals($rows, $giftWrap, $coupon);
+        ['subtotal' => $subtotal, 'discount' => $discount, 'shipping' => $shipping, 'gift_fee' => $giftFee, 'total' => $total] = $totals;
         $reference = dummyPayment($key, $total);
         query(
-            'INSERT INTO orders (member_id,checkout_key,payment_reference,ordered_at,address,delivery_date,note,subtotal,shipping,gift_fee) VALUES (?,?,?,NOW(),?,?,?,?,?,?)',
-            [$member, $key, $reference, $address, $date ?: null, $note, $subtotal, $shipping, $giftFee],
+            'INSERT INTO orders (member_id,checkout_key,payment_reference,ordered_at,address,delivery_date,note,subtotal,shipping,gift_fee,discount) VALUES (?,?,?,NOW(),?,?,?,?,?,?,?)',
+            [$member, $key, $reference, $address, $date ?: null, $note, $subtotal, $shipping, $giftFee, $discount],
         );
         $id = (int) $pdo->lastInsertId();
         foreach ($rows as $row) {
@@ -85,6 +83,7 @@ function createOrder(
         $receipt = storageDir() . '/order-' . $id . '-' . $key . '.txt';
         $mail =
             "ご注文ありがとうございます。\n注文番号 $id\n" .
+            ($discount > 0 ? "クーポン値引き -$discount 円\n" : '') .
             ($giftFee > 0 ? "のし付きギフト包装 $giftFee 円\n" : '') .
             "お支払い合計 $total 円\n決済方法：研修用ダミー決済\n";
         if (file_put_contents($receipt, $mail, LOCK_EX) !== strlen($mail)) {

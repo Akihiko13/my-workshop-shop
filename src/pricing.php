@@ -16,3 +16,54 @@ function giftWrapFee(bool $giftWrap): int
 {
     return $giftWrap ? intdiv(300 * 110, 100) : 0;
 }
+
+const COUPON_SANUKI10 = 'SANUKI10';
+
+/**
+ * クーポンの値引き額（税込）。SANUKI10 はお酒を除いた商品の税込合計の10%、1円未満切り捨て。
+ * 空のコードは値引きなし。知らないコードは受け付けない。
+ *
+ * @param list<array{tax_class: string, unit: int, quantity: int}> $rows
+ */
+function couponDiscount(array $rows, string $coupon): int
+{
+    $code = strtoupper(trim($coupon));
+    if ($code === '') {
+        return 0;
+    }
+    if ($code !== COUPON_SANUKI10) {
+        throw new DomainException('クーポンコードが正しくありません。');
+    }
+    $eligible = 0;
+    foreach ($rows as $row) {
+        if ($row['tax_class'] !== 'お酒') {
+            $eligible += $row['unit'] * $row['quantity'];
+        }
+    }
+    return intdiv($eligible * 10, 100);
+}
+
+/**
+ * 注文の金額（すべて税込）。送料無料の判定には値引き後の商品合計を使う。
+ * 送料・包装料は値引きしない。
+ *
+ * @param list<array{tax_class: string, unit: int, quantity: int}> $rows
+ * @return array{subtotal: int, discount: int, shipping: int, gift_fee: int, total: int}
+ */
+function orderTotals(array $rows, bool $giftWrap, string $coupon): array
+{
+    $subtotal = 0;
+    foreach ($rows as $row) {
+        $subtotal += $row['unit'] * $row['quantity'];
+    }
+    $discount = couponDiscount($rows, $coupon);
+    $shipping = shippingFee($subtotal - $discount);
+    $giftFee = giftWrapFee($giftWrap);
+    return [
+        'subtotal' => $subtotal,
+        'discount' => $discount,
+        'shipping' => $shipping,
+        'gift_fee' => $giftFee,
+        'total' => $subtotal - $discount + $shipping + $giftFee,
+    ];
+}

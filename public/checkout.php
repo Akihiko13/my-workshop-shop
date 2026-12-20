@@ -19,18 +19,24 @@ if (!$cart) {
     redirect('/cart.php');
 }
 $rows = cartRows($cart);
-$subtotal = 0;
-foreach ($rows as $row) {
-    $subtotal += $row['unit'] * $row['quantity'];
-}
 $address = input($_POST, 'address');
 $date = input($_POST, 'delivery_date');
 $note = input($_POST, 'note');
 $giftWrap = $post && input($_POST, 'gift_wrap') === '1';
-$shipping = shippingFee($subtotal);
+$coupon = mb_substr(input($_POST, 'coupon'), 0, 32);
+$applyOnly = $post && input($_POST, 'action') === 'apply';
 $tomorrow = (new DateTimeImmutable('tomorrow'))->format('Y-m-d');
 $error = '';
-if ($post) {
+// 画面の金額は包装なしで計算し、包装ありの合計には包装料を足して見せる。
+try {
+    $totals = orderTotals($rows, false, $coupon);
+} catch (DomainException $e) {
+    $totals = orderTotals($rows, false, '');
+    if ($post) {
+        $error = $e->getMessage();
+    }
+}
+if ($post && !$applyOnly && $error === '') {
     $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
     if (empty($_SESSION['checkout']) || !hash_equals($_SESSION['checkout']['key'], $key)) {
         $error = 'カートの内容を確認して、もう一度注文してください。';
@@ -49,6 +55,7 @@ if ($post) {
                 $date,
                 $note,
                 $giftWrap,
+                $coupon,
             );
             unset($_SESSION['cart'], $_SESSION['checkout']);
             redirect('/order.php?id=' . $id);
@@ -79,17 +86,24 @@ pageStart('注文手続き');
         <label class="check"><input type="checkbox" name="gift_wrap" value="1" <?= $giftWrap ? 'checked' : '' ?>>
             お歳暮用のし付きギフト包装にする（1注文につき<?= yen(giftWrapFee(true)) ?>）
         </label>
+        <label>クーポンコード（任意・1注文につき1枚）
+            <input name="coupon" maxlength="32" autocomplete="off" value="<?= h($coupon) ?>">
+        </label>
+        <button name="action" value="apply" class="secondary" formnovalidate>クーポンを適用</button>
         <p>決済方法は研修用ダミー決済です。</p>
-        <button>注文を確定する</button>
+        <button name="action" value="order">注文を確定する</button>
     </form>
     <section class="summary">
         <h2>注文内容</h2><?php foreach ($rows as $row): ?><p><?= h($row['name']) ?> × <?= $row['quantity'] ?>
             <b><?= yen($row['unit'] * $row['quantity']) ?></b></p>
         <?php endforeach; ?>
-        <p>送料 <b><?= yen($shipping) ?></b></p>
-        <p>お支払い合計（包装なし） <strong><?= yen($subtotal + $shipping) ?></strong></p>
+        <?php if ($totals['discount'] > 0): ?>
+        <p>クーポン値引き（お酒を除く商品の10%） <b>-<?= yen($totals['discount']) ?></b></p>
+        <?php endif; ?>
+        <p>送料 <b><?= yen($totals['shipping']) ?></b></p>
+        <p>お支払い合計（包装なし） <strong><?= yen($totals['total']) ?></strong></p>
         <p>のし付きギフト包装を選んだ場合 <b>+<?= yen(giftWrapFee(true)) ?></b></p>
-        <p>お支払い合計（包装あり） <strong><?= yen($subtotal + $shipping + giftWrapFee(true)) ?></strong></p>
+        <p>お支払い合計（包装あり） <strong><?= yen($totals['total'] + giftWrapFee(true)) ?></strong></p>
     </section>
 </div>
 <?php pageEnd(); ?>
