@@ -6,8 +6,22 @@ require __DIR__ . '/../src/payment.php';
 require __DIR__ . '/../database/review-orders.php';
 date_default_timezone_set('Asia/Tokyo');
 $pdo = db();
+$ifEmpty = in_array('--if-empty', $argv, true);
+// 既存のデータベースでは注文データを残したまま、後から増えた列を追加する。
 if (
-    in_array('--if-empty', $argv, true) &&
+    $ifEmpty &&
+    query(
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'orders'",
+    )->fetchColumn() &&
+    !query(
+        "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'gift_fee'",
+    )->fetchColumn()
+) {
+    $pdo->exec('ALTER TABLE orders ADD COLUMN gift_fee INT UNSIGNED NOT NULL DEFAULT 0 AFTER shipping');
+    echo "orders テーブルに gift_fee 列を追加しました。\n";
+}
+if (
+    $ifEmpty &&
     query(
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'members'",
     )->fetchColumn() &&
