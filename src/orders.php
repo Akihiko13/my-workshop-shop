@@ -62,12 +62,19 @@ function createOrder(
                 );
             }
         }
-        $totals = orderTotals($rows, $giftWrap, $coupon);
-        ['subtotal' => $subtotal, 'discount' => $discount, 'shipping' => $shipping, 'gift_fee' => $giftFee, 'total' => $total] = $totals;
+        $totals = checkoutTotals($rows, $giftWrap, $coupon);
+        [
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'shipping' => $shipping,
+            'gift_fee' => $giftFee,
+            'cold_fee' => $coldFee,
+            'total' => $total,
+        ] = $totals;
         $reference = dummyPayment($key, $total);
         query(
-            'INSERT INTO orders (member_id,checkout_key,payment_reference,ordered_at,address,delivery_date,note,subtotal,shipping,gift_fee,discount) VALUES (?,?,?,NOW(),?,?,?,?,?,?,?)',
-            [$member, $key, $reference, $address, $date ?: null, $note, $subtotal, $shipping, $giftFee, $discount],
+            'INSERT INTO orders (member_id,checkout_key,payment_reference,ordered_at,address,delivery_date,note,subtotal,shipping,gift_fee,cold_fee,discount) VALUES (?,?,?,NOW(),?,?,?,?,?,?,?,?)',
+            [$member, $key, $reference, $address, $date ?: null, $note, $subtotal, $shipping, $giftFee, $coldFee, $discount],
         );
         $id = (int) $pdo->lastInsertId();
         foreach ($rows as $row) {
@@ -85,6 +92,7 @@ function createOrder(
             "ご注文ありがとうございます。\n注文番号 $id\n" .
             ($discount > 0 ? "クーポン値引き -$discount 円\n" : '') .
             ($giftFee > 0 ? "のし付きギフト包装 $giftFee 円\n" : '') .
+            ($coldFee > 0 ? "クール便料金 $coldFee 円\n" : '') .
             "お支払い合計 $total 円\n決済方法：研修用ダミー決済\n";
         if (file_put_contents($receipt, $mail, LOCK_EX) !== strlen($mail)) {
             throw new RuntimeException('注文控えを保存できません。');

@@ -41,9 +41,7 @@ pageStart('カート');
 <?php endif; ?>
 <?php if (!$rows): ?><p>カートは空です。</p>
 <a href="/">商品を探す</a>
-<?php else: $subtotal = 0; foreach ($rows as $row):
-    $unit = intdiv((int)$row['base_price'] * ($row['tax_class'] === '食品' ? 108 : 110), 100);
-    $subtotal += $unit * $row['quantity']; ?>
+<?php else: foreach ($rows as $row): $unit = $row['unit']; ?>
 <article class="cartrow">
     <div class="photo thumb <?= h($row['photo']) ?>"></div>
     <div>
@@ -59,14 +57,21 @@ pageStart('カート');
         <button name="action" value="remove" class="link" formnovalidate>削除</button>
     </form>
 </article>
-<?php endforeach; $shipping = shippingFee($subtotal); ?>
+<?php endforeach;
+// 注文確定と同じ計算を使う（クーポンは注文手続きで入力するので、ここでは値引きなし）。
+$totals = checkoutTotals($rows, false, '');
+$subtotal = $totals['subtotal'];
+$shipping = $totals['shipping']; ?>
 <section class="summary">
     <p>商品合計 <b><?= yen($subtotal) ?></b></p>
     <p>送料 <b><?= yen($shipping) ?></b></p>
     <?php if ($shipping > 0): /* 5000 は src/pricing.php の shippingFee() の無料ラインと揃えること */ ?>
     <p>あと<?= number_format(5000 - $subtotal) ?>円で送料無料</p>
     <?php endif; ?>
-    <p>お支払い合計 <strong><?= yen($subtotal + $shipping) ?></strong></p>
+    <?php if ($totals['cold_fee'] > 0): ?>
+    <p>クール便料金（冷蔵商品を含むため） <b><?= yen($totals['cold_fee']) ?></b></p>
+    <?php endif; ?>
+    <p>お支払い合計 <strong><?= yen($totals['total']) ?></strong></p>
     <p>クーポンは注文手続きで入力できます。値引き後の金額によっては送料が変わります。</p>
     <a class="button" href="/checkout.php">注文手続きへ</a>
 </section>
