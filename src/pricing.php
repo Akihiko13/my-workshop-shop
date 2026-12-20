@@ -17,6 +17,22 @@ function giftWrapFee(bool $giftWrap): int
     return $giftWrap ? intdiv(300 * 110, 100) : 0;
 }
 
+/**
+ * クール便料金（税込）。冷蔵の商品が1点でもあれば1注文につき税抜300円・税率10%。
+ * 通常の送料が無料でもかかり、送料無料の判定にも値引きにも含めない。
+ *
+ * @param list<array<string, mixed>> $rows
+ */
+function coolDeliveryFee(array $rows): int
+{
+    foreach ($rows as $row) {
+        if (!empty($row['chilled']) && (int) ($row['quantity'] ?? 0) > 0) {
+            return intdiv(300 * 110, 100);
+        }
+    }
+    return 0;
+}
+
 const COUPON_SANUKI10 = 'SANUKI10';
 
 /**
@@ -45,7 +61,7 @@ function couponDiscount(array $rows, string $coupon): int
 
 /**
  * 注文の金額（すべて税込）。送料無料の判定には値引き後の商品合計を使う。
- * 送料・包装料は値引きしない。
+ * 送料・包装料は値引きしない。クール便料金は含まない（checkoutTotals() を使う）。
  *
  * @param list<array{tax_class: string, unit: int, quantity: int}> $rows
  * @return array{subtotal: int, discount: int, shipping: int, gift_fee: int, total: int}
@@ -65,5 +81,25 @@ function orderTotals(array $rows, bool $giftWrap, string $coupon): array
         'shipping' => $shipping,
         'gift_fee' => $giftFee,
         'total' => $subtotal - $discount + $shipping + $giftFee,
+    ];
+}
+
+/**
+ * カート・注文手続き・注文確定で使う金額（すべて税込）。orderTotals() にクール便料金を加える。
+ *
+ * @param list<array{tax_class: string, unit: int, quantity: int, chilled?: mixed}> $rows
+ * @return array{subtotal: int, discount: int, shipping: int, gift_fee: int, cold_fee: int, total: int}
+ */
+function checkoutTotals(array $rows, bool $giftWrap, string $coupon): array
+{
+    $totals = orderTotals($rows, $giftWrap, $coupon);
+    $coldFee = coolDeliveryFee($rows);
+    return [
+        'subtotal' => $totals['subtotal'],
+        'discount' => $totals['discount'],
+        'shipping' => $totals['shipping'],
+        'gift_fee' => $totals['gift_fee'],
+        'cold_fee' => $coldFee,
+        'total' => $totals['total'] + $coldFee,
     ];
 }

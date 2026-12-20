@@ -29,9 +29,9 @@ $tomorrow = (new DateTimeImmutable('tomorrow'))->format('Y-m-d');
 $error = '';
 // 画面の金額は包装なしで計算し、包装ありの合計には包装料を足して見せる。
 try {
-    $totals = orderTotals($rows, false, $coupon);
+    $totals = checkoutTotals($rows, false, $coupon);
 } catch (DomainException $e) {
-    $totals = orderTotals($rows, false, '');
+    $totals = checkoutTotals($rows, false, '');
     if ($post) {
         $error = $e->getMessage();
     }
@@ -101,6 +101,9 @@ pageStart('注文手続き');
         <p>クーポン値引き（お酒を除く商品の10%） <b>-<?= yen($totals['discount']) ?></b></p>
         <?php endif; ?>
         <p>送料 <b><?= yen($totals['shipping']) ?></b></p>
+        <?php if ($totals['cold_fee'] > 0): ?>
+        <p>クール便料金（冷蔵商品を含むため） <b><?= yen($totals['cold_fee']) ?></b></p>
+        <?php endif; ?>
         <p>お支払い合計（包装なし） <strong><?= yen($totals['total']) ?></strong></p>
         <p>のし付きギフト包装を選んだ場合 <b>+<?= yen(giftWrapFee(true)) ?></b></p>
         <p>お支払い合計（包装あり） <strong><?= yen($totals['total'] + giftWrapFee(true)) ?></strong></p>
